@@ -122,15 +122,21 @@ int sskr_count_shards(
     if(group_threshold > groups_len) {
         return SSKR_ERROR_INVALID_GROUP_THRESHOLD;
     }
+    if(groups_len > SHAMIR_MAX_SHARE_COUNT) {
+        return SSKR_ERROR_INVALID_GROUP_COUNT;
+    }
 
-    for(int i = 0; i < groups_len; ++i) {
-        shard_count += groups[i].count;
+    for(size_t i = 0; i < groups_len; ++i) {
+        if( groups[i].count > SHAMIR_MAX_SHARE_COUNT ) {
+            return SSKR_ERROR_INVALID_MEMBER_COUNT;
+        }
         if( groups[i].threshold > groups[i].count ) {
             return SSKR_ERROR_INVALID_MEMBER_THRESHOLD;
         }
         if( groups[i].threshold == 1 && groups[i].count > 1) {
             return SSKR_ERROR_INVALID_SINGLETON_MEMBER;
         }
+        shard_count += groups[i].count;
     }
 
     return shard_count;
@@ -175,7 +181,14 @@ static int generate_shards(
 
     uint8_t group_shares[master_secret_len * groups_len];
 
-    split_secret(group_threshold, groups_len, master_secret, master_secret_len, group_shares, ctx, random_generator);
+    int split_result = split_secret(group_threshold, groups_len, master_secret, master_secret_len, group_shares, ctx, random_generator);
+    if(split_result < 0) {
+        // Security fix: a rejected group-level split (e.g. more than
+        // SHAMIR_MAX_SHARE_COUNT groups) must not propagate uninitialized
+        // stack memory into the generated shards.
+        memzero(group_shares, sizeof(group_shares));
+        return split_result;
+    }
 
     uint8_t *group_share = group_shares;
 
@@ -184,7 +197,13 @@ static int generate_shards(
 
     for(uint8_t i=0; i<groups_len; ++i, group_share += master_secret_len) {
         uint8_t member_shares[master_secret_len *groups[i].count];
-        split_secret(groups[i].threshold, groups[i].count, group_share, master_secret_len, member_shares, ctx, random_generator);
+        split_result = split_secret(groups[i].threshold, groups[i].count, group_share, master_secret_len, member_shares, ctx, random_generator);
+        if(split_result < 0) {
+            // Same fix as above for the per-member split.
+            memzero(member_shares, sizeof(member_shares));
+            memzero(group_shares, sizeof(group_shares));
+            return split_result;
+        }
 
         uint8_t *value = member_shares;
         for(uint8_t j=0; j< groups[i].count; ++j, value += master_secret_len) {

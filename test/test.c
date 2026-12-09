@@ -57,6 +57,30 @@ static void test1() {
     // printf("%s\n", data_to_hex(result_master_secret, result_master_secret_len));
 }
 
+// Regression: a member count above SHAMIR_MAX_SHARE_COUNT must be rejected
+// rather than silently generating shards from uninitialized stack memory.
+static void test_regression_member_count_limit() {
+    uint8_t master_secret[16] = {0};
+    sskr_group_descriptor groups[] = {{2, 17}};
+    size_t shard_len = 0;
+    uint8_t output[(METADATA_LENGTH_BYTES + 16) * 17];
+    int result = sskr_generate(1, groups, 1, master_secret, sizeof(master_secret), &shard_len, output, sizeof(output), NULL, fake_random);
+    assert(result == SSKR_ERROR_INVALID_MEMBER_COUNT);
+}
+
+// Regression: more than SHAMIR_MAX_SHARE_COUNT groups must be rejected.
+static void test_regression_group_count_limit() {
+    uint8_t master_secret[16] = {0};
+    sskr_group_descriptor groups[17];
+    for(int i = 0; i < 17; i++) { groups[i].threshold = 1; groups[i].count = 1; }
+    size_t shard_len = 0;
+    uint8_t output[(METADATA_LENGTH_BYTES + 16) * 17];
+    int result = sskr_generate(1, groups, 17, master_secret, sizeof(master_secret), &shard_len, output, sizeof(output), NULL, fake_random);
+    assert(result == SSKR_ERROR_INVALID_GROUP_COUNT);
+}
+
 int main() {
     test1();
+    test_regression_member_count_limit();
+    test_regression_group_count_limit();
 }
