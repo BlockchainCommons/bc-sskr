@@ -103,12 +103,17 @@ static int deserialize_shard(
     }
     shard->member_index = source[4] & 0xf;
     shard->value_len = source_len - METADATA_LENGTH_BYTES;
-    memcpy(shard->value, source + METADATA_LENGTH_BYTES, shard->value_len);
 
+    // Validate the value length BEFORE copying it into the fixed-size
+    // value[32] member: an oversized serialized share must be rejected
+    // before any bytes are copied. (Security fix: previously the memcpy
+    // below ran first, allowing a stack buffer overflow for source_len > 37.)
     int err = check_secret_length(shard->value_len);
     if(err) {
         return err;
     }
+    memcpy(shard->value, source + METADATA_LENGTH_BYTES, shard->value_len);
+
     return shard->value_len;
 }
 
