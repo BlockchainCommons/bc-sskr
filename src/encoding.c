@@ -294,8 +294,8 @@ typedef struct sskr_group_struct {
 
 /**
  * This version of combine shards potentially modifies the shard structures
- * in place, so it is for internal use only; it provides the implementation
- * for sskr_combine.
+ * in place, so it is for internal use only, however it provides the implementation
+ * for both combine_shards and sskr_combine.
  */
 static int combine_shards_internal(
     sskr_shard *shards,       // array of shard structures
@@ -429,6 +429,26 @@ static int combine_shards_internal(
     }
 
     return secret_len;
+}
+
+static int combine_shards(
+    const sskr_shard *shards, // array of shard structures
+    uint16_t shards_count,      // number of shards in array
+    uint8_t *buffer,            // working space, and place to return secret
+    size_t buffer_len      // total amount of working space
+) {
+    if(shards_count == 0) {
+        return SSKR_ERROR_EMPTY_SHARD_SET;
+    }
+
+    sskr_shard working_shards[shards_count];
+    memcpy(working_shards, shards, sizeof(working_shards));
+
+    int result = combine_shards_internal(working_shards, shards_count, buffer, buffer_len);
+
+    memzero(working_shards, sizeof(working_shards));
+
+    return result;
 }
 
 /////////////////////////////////////////////////
