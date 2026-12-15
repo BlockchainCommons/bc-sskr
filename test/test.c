@@ -1,7 +1,9 @@
 #include <stdio.h>
 #include <assert.h>
+#include <string.h>
 #include <strings.h>
 #include "../src/bc-sskr.h"
+#include "../src/sskr-errors.h"
 #include "test-utils.h"
 
 static void test1() {
@@ -79,8 +81,23 @@ static void test_regression_group_count_limit() {
     assert(result == SSKR_ERROR_INVALID_GROUP_COUNT);
 }
 
+// Regression: an oversized serialized share must be rejected before its
+// value is copied into sskr_shard.value[32] (stack buffer overflow).
+static void test_regression_oversized_share() {
+    uint8_t evil[100];
+    memset(evil, 0x41, sizeof(evil));
+    evil[2] = 0x00; // group_threshold 1, group_count 1
+    evil[3] = 0x00; // group_index 0, member_threshold 1
+    evil[4] = 0x00; // reserved nibble 0, member_index 0
+    const uint8_t* input[1] = { evil };
+    uint8_t buffer[64];
+    int result = sskr_combine(input, sizeof(evil), 1, buffer, sizeof(buffer));
+    assert(result == SSKR_ERROR_SECRET_TOO_LONG);
+}
+
 int main() {
     test1();
     test_regression_member_count_limit();
     test_regression_group_count_limit();
+    test_regression_oversized_share();
 }
